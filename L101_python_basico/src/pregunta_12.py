@@ -1,3 +1,8 @@
+from collections import defaultdict
+
+from ._datos import leer_registros
+
+
 def pregunta_12():
     """
     Para cada letra de la primera columna (`letter`), sume todos los valores
@@ -9,4 +14,7 @@ def pregunta_12():
         {"A": 177, "B": 187, "C": 114, ...}
     """
 
-    raise NotImplementedError
+    sumas = defaultdict(int)
+    for letra, _, _, _, metricas in leer_registros():
+        sumas[letra] += sum(valor for _, valor in metricas)
+    return dict(sorted(sumas.items()))

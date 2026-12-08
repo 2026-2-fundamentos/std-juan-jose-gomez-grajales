@@ -1,3 +1,8 @@
+from collections import defaultdict
+
+from ._datos import leer_registros
+
+
 def pregunta_05():
     """
     Para cada letra de la primera columna (`letter`), encuentre el valor
@@ -9,4 +14,10 @@ def pregunta_05():
         [("A", 9, 2), ("B", 9, 1), ...]
     """
 
-    raise NotImplementedError
+    valores_por_letra = defaultdict(list)
+    for letra, valor, _, _, _ in leer_registros():
+        valores_por_letra[letra].append(valor)
+    return [
+        (letra, max(valores), min(valores))
+        for letra, valores in sorted(valores_por_letra.items())
+    ]

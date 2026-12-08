@@ -1,3 +1,8 @@
+from collections import Counter
+
+from ._datos import leer_registros
+
+
 def pregunta_09():
     """
     Cuente cuántas veces aparece cada clave en la quinta columna (`metrics`)
@@ -9,4 +14,7 @@ def pregunta_09():
         {"aaa": 13, "bbb": 16, "ccc": 23, ...}
     """
 
-    raise NotImplementedError
+    cantidades = Counter(
+        clave for _, _, _, _, metricas in leer_registros() for clave, _ in metricas
+    )
+    return dict(sorted(cantidades.items()))

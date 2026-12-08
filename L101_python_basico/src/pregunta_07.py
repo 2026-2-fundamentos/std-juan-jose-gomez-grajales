@@ -1,3 +1,8 @@
+from collections import defaultdict
+
+from ._datos import leer_registros
+
+
 def pregunta_07():
     """
     Para cada valor distinto de la segunda columna (`value`), construya la
@@ -11,4 +16,7 @@ def pregunta_07():
         [(0, ["C"]), (1, ["E", "B", "E"]), (2, ["A", "E"]), ...]
     """
 
-    raise NotImplementedError
+    letras_por_valor = defaultdict(list)
+    for letra, valor, _, _, _ in leer_registros():
+        letras_por_valor[valor].append(letra)
+    return sorted(letras_por_valor.items())
