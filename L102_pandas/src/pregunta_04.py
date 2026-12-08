@@ -1,3 +1,6 @@
+from ._datos import leer_tabla
+
+
 def pregunta_04():
     """
     Usando `data/tbl0.tsv`, calcule el promedio de la columna `c2` para cada
@@ -13,4 +16,4 @@ def pregunta_04():
         ...
     """
 
-    raise NotImplementedError
+    return leer_tabla("tbl0.tsv").groupby("c1")["c2"].mean()

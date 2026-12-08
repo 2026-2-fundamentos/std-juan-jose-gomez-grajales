@@ -1,3 +1,6 @@
+from ._datos import leer_tabla
+
+
 def pregunta_02():
     """
     ¿Cuántas columnas tiene la tabla `data/tbl0.tsv`? Retorne la cantidad
@@ -8,4 +11,4 @@ def pregunta_02():
         4
     """
 
-    raise NotImplementedError
+    return leer_tabla("tbl0.tsv").shape[1]

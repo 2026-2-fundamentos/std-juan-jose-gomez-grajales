@@ -1,3 +1,6 @@
+from ._datos import leer_tabla
+
+
 def pregunta_09():
     """
     Retorne la tabla `data/tbl0.tsv` completa con una columna adicional
@@ -13,4 +16,5 @@ def pregunta_09():
         ...
     """
 
-    raise NotImplementedError
+    tabla = leer_tabla("tbl0.tsv")
+    return tabla.assign(year=tabla["c3"].str[:4])

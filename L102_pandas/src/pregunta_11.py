@@ -1,3 +1,6 @@
+from ._datos import leer_tabla
+
+
 def pregunta_11():
     """
     En `data/tbl1.tsv`, cada valor de la columna `c0` aparece en varias
@@ -15,4 +18,5 @@ def pregunta_11():
         ...
     """
 
-    raise NotImplementedError
+    tabla = leer_tabla("tbl1.tsv").sort_values("c4")
+    return tabla.groupby("c0", as_index=False)[["c4"]].agg(",".join)

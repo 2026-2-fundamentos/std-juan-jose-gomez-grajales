@@ -1,3 +1,6 @@
+from ._datos import leer_tabla
+
+
 def pregunta_13():
     """
     Combine las tablas `data/tbl0.tsv` y `data/tbl2.tsv` usando la columna
@@ -15,4 +18,7 @@ def pregunta_13():
         ...
     """
 
-    raise NotImplementedError
+    categorias = leer_tabla("tbl0.tsv")
+    metricas = leer_tabla("tbl2.tsv")
+    tabla = categorias.merge(metricas, on="c0")
+    return tabla.groupby("c1")["c5b"].sum()

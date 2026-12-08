@@ -1,3 +1,6 @@
+from ._datos import leer_tabla
+
+
 def pregunta_03():
     """
     Usando `data/tbl0.tsv`, cuente cuántos registros hay para cada categoría
@@ -13,4 +16,4 @@ def pregunta_03():
         ...
     """
 
-    raise NotImplementedError
+    return leer_tabla("tbl0.tsv").groupby("c1").size()

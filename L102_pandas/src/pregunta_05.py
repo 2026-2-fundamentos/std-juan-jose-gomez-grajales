@@ -1,3 +1,6 @@
+from ._datos import leer_tabla
+
+
 def pregunta_05():
     """
     Usando `data/tbl0.tsv`, encuentre el valor máximo de la columna `c2` para
@@ -13,4 +16,4 @@ def pregunta_05():
         ...
     """
 
-    raise NotImplementedError
+    return leer_tabla("tbl0.tsv").groupby("c1")["c2"].max()

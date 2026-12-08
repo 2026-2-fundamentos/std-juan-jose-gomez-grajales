@@ -1,3 +1,6 @@
+from ._datos import leer_tabla
+
+
 def pregunta_10():
     """
     Usando `data/tbl0.tsv`, construya para cada categoría de la columna `c1`
@@ -15,4 +18,6 @@ def pregunta_10():
         ...
     """
 
-    raise NotImplementedError
+    tabla = leer_tabla("tbl0.tsv").sort_values("c2")
+    tabla["c2"] = tabla["c2"].astype(str)
+    return tabla.groupby("c1")[["c2"]].agg(":".join)
