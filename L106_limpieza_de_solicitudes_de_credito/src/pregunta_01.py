@@ -1,3 +1,22 @@
+from pathlib import Path
+
+import pandas as pd
+
+
+COLUMNAS = [
+    "sexo",
+    "tipo_de_emprendimiento",
+    "idea_negocio",
+    "barrio",
+    "estrato",
+    "comuna_ciudadano",
+    "fecha_de_beneficio",
+    "monto_del_credito",
+    "línea_credito",
+]
+COLUMNAS_TEXTO = ["sexo", "tipo_de_emprendimiento", "idea_negocio", "barrio", "línea_credito"]
+
+
 def pregunta_01():
     """
     El archivo `data/solicitudes_de_credito.csv.gz` contiene las solicitudes de
@@ -34,4 +53,34 @@ def pregunta_01():
         ...
     """
 
-    raise NotImplementedError
+    laboratorio = Path(__file__).resolve().parents[1]
+    origen = laboratorio / "data" / "solicitudes_de_credito.csv.gz"
+    datos = pd.read_csv(origen, sep=";", usecols=COLUMNAS, dtype="string")[COLUMNAS]
+
+    for columna in COLUMNAS_TEXTO:
+        datos[columna] = (
+            datos[columna].str.lower().str.replace(r"[\s_-]+", " ", regex=True).str.strip()
+        )
+    datos = datos.replace("", pd.NA)
+
+    fechas = datos["fecha_de_beneficio"].str.strip()
+    fechas_limpias = pd.to_datetime(fechas, format="%d/%m/%Y", errors="coerce")
+    for formato in ("%Y-%m-%d", "%Y/%m/%d"):
+        fechas_limpias = fechas_limpias.fillna(
+            pd.to_datetime(fechas, format=formato, errors="coerce")
+        )
+    datos["fecha_de_beneficio"] = fechas_limpias.dt.strftime("%Y-%m-%d")
+
+    datos["monto_del_credito"] = (
+        datos["monto_del_credito"].str.replace(r"[$,\s]", "", regex=True)
+    )
+    for columna in ("estrato", "monto_del_credito", "comuna_ciudadano"):
+        numeros = pd.to_numeric(datos[columna], errors="coerce")
+        datos[columna] = numeros.where(numeros.mod(1).eq(0)).astype("Int64")
+
+    requeridas = [columna for columna in COLUMNAS if columna != "comuna_ciudadano"]
+    datos = datos.dropna(subset=requeridas).drop_duplicates()
+
+    salida = laboratorio / "submission" / "solicitudes_de_credito.csv"
+    salida.parent.mkdir(exist_ok=True)
+    datos.to_csv(salida, sep=";", index=False, encoding="utf-8")
