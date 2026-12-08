@@ -1,3 +1,39 @@
+import csv
+import gzip
+import json
+import re
+from collections import Counter
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+
+COLUMNAS_REQUERIDAS = {
+    "supplier_id",
+    "supplier",
+    "country",
+    "city",
+    "purchase_date",
+    "amount",
+    "discount",
+    "weight",
+    "units",
+    "unit_price",
+    "contact_email",
+}
+FALTANTES = {"", "N/A"}
+FORMATO_CORREO = re.compile(r"[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+")
+
+
+def unidades_invalidas(valor):
+    if valor in FALTANTES:
+        return False
+    try:
+        numero = Decimal(valor)
+    except InvalidOperation:
+        return False
+    return numero.is_finite() and (numero <= 0 or numero != numero.to_integral_value())
+
+
 def main():
     """
     Antes de limpiar o analizar un conjunto de datos, un analista debe
@@ -48,4 +84,42 @@ def main():
         }
     """
 
-    raise NotImplementedError
+    laboratorio = Path(__file__).resolve().parents[1]
+    archivo = laboratorio / "data" / "ventas.csv.gz"
+    with gzip.open(archivo, "rt", encoding="utf-8-sig", newline="") as entrada:
+        lector = csv.reader(entrada)
+        encabezados = [
+            "_".join(nombre.replace("\ufeff", "").lower().split())
+            for nombre in next(lector)
+        ]
+        filas = [tuple(fila) for fila in lector]
+
+    columnas = dict(zip(encabezados, zip(*filas))) if filas else dict.fromkeys(encabezados, ())
+    ids = Counter(columnas.get("supplier_id", ()))
+    reporte = {
+        "row_count": len(filas),
+        "column_count": len(encabezados),
+        "missing_required_columns": sorted(COLUMNAS_REQUERIDAS - columnas.keys()),
+        "unexpected_columns": sorted(columnas.keys() - COLUMNAS_REQUERIDAS),
+        "duplicate_row_count": len(filas) - len(set(filas)),
+        "duplicate_supplier_id_row_count": sum(
+            cantidad for cantidad in ids.values() if cantidad > 1
+        ),
+        "missing_value_count_by_column": {
+            nombre: sum(valor in FALTANTES for valor in valores)
+            for nombre, valores in columnas.items()
+        },
+        "invalid_email_count": sum(
+            FORMATO_CORREO.fullmatch(valor) is None
+            for valor in columnas.get("contact_email", ())
+        ),
+        "invalid_unit_count": sum(
+            unidades_invalidas(valor) for valor in columnas.get("units", ())
+        ),
+        "country_values": sorted(set(columnas.get("country", ()))),
+    }
+
+    salida = laboratorio / "submission" / "data_quality_report.json"
+    salida.parent.mkdir(exist_ok=True)
+    salida.write_text(json.dumps(reporte, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return reporte
