@@ -1,3 +1,9 @@
+import re
+from pathlib import Path
+
+import pandas as pd
+
+
 def pregunta_01():
     """
     El archivo `data/clusters_report.txt` es un reporte de clústeres de
@@ -26,4 +32,31 @@ def pregunta_01():
         ...
     """
 
-    raise NotImplementedError
+    archivo = Path(__file__).resolve().parents[1] / "data" / "clusters_report.txt"
+    reporte = archivo.read_text(encoding="utf-8")
+    encabezado_cluster = re.compile(
+        r"^[ \t]*(\d+)[ \t]+(\d+)[ \t]+(\d+(?:,\d+)?)[ \t]*%[ \t]*",
+        re.MULTILINE,
+    )
+    encabezados = list(encabezado_cluster.finditer(reporte))
+    finales = [encabezado.start() for encabezado in encabezados[1:]] + [len(reporte)]
+    registros = []
+
+    for encabezado, fin in zip(encabezados, finales):
+        cluster, cantidad, porcentaje = encabezado.groups()
+        texto = reporte[encabezado.end():fin].strip().removesuffix(".")
+        palabras_clave = ", ".join(
+            " ".join(palabra.split()) for palabra in texto.split(",")
+        )
+        porcentaje_decimal = float(porcentaje.replace(",", "."))
+        registros.append((int(cluster), int(cantidad), porcentaje_decimal, palabras_clave))
+
+    return pd.DataFrame(
+        registros,
+        columns=[
+            "cluster",
+            "cantidad_de_palabras_clave",
+            "porcentaje_de_palabras_clave",
+            "principales_palabras_clave",
+        ],
+    )
