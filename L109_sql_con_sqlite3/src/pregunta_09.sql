@@ -21,3 +21,9 @@
 --
 --  Escriba su consulta debajo de esta línea.
 --
+
+SELECT *
+FROM tbl2
+WHERE c21 IS NOT NULL
+ORDER BY c21, K1
+LIMIT 1;
