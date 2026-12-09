@@ -1,3 +1,29 @@
+import json
+from pathlib import Path
+
+import pandas as pd
+
+
+def evaluar_esquema(datos, columnas, k):
+    grupos = datos.groupby(columnas, observed=True, dropna=False)["smoker"]
+    tamanos = grupos.size()
+    publicadas = tamanos.ge(k)
+    sin_diversidad = publicadas & grupos.nunique().eq(1)
+    publicar = grupos.transform("size").ge(k)
+    tabla = datos.loc[publicar, columnas + ["smoker", "charges"]]
+
+    return {
+        "quasi_identifiers": columnas,
+        "equivalence_classes": len(tamanos),
+        "k_before_suppression": int(tamanos.min()),
+        "suppressed_records": len(datos) - len(tabla),
+        "published_records": len(tabla),
+        "published_classes": int(publicadas.sum()),
+        "classes_without_smoker_diversity": int(sin_diversidad.sum()),
+        "records_without_smoker_diversity": int(tamanos[sin_diversidad].sum()),
+    }, tabla
+
+
 def pregunta_01():
     """
     Una aseguradora quiere publicar datos de sus afiliados para que un grupo
@@ -80,4 +106,50 @@ def pregunta_01():
         }
     """
 
-    raise NotImplementedError
+    laboratorio = Path(__file__).resolve().parents[1]
+    datos = pd.read_csv(laboratorio / "data" / "insurance.csv.gz")
+    originales = ["age", "sex", "bmi", "children", "region"]
+    tamanos_originales = datos.groupby(originales, dropna=False).size()
+
+    datos["age_group"] = pd.cut(
+        datos["age"], [18, 30, 40, 50, 65],
+        labels=["18-29", "30-39", "40-49", "50-64"], right=False,
+    )
+    datos["bmi_group"] = pd.cut(
+        datos["bmi"], [float("-inf"), 18.5, 25, 30, float("inf")],
+        labels=["bajo peso", "normal", "sobrepeso", "obesidad"], right=False,
+    )
+    datos["children_group"] = pd.cut(
+        datos["children"], [0, 1, 3, float("inf")],
+        labels=["0", "1-2", "3+"], right=False,
+    )
+
+    esquemas = {
+        "with_children": ["age_group", "sex", "bmi_group", "children_group", "region"],
+        "without_children": ["age_group", "sex", "bmi_group", "region"],
+    }
+    metricas = {}
+    tablas = {}
+    for nombre, columnas in esquemas.items():
+        metricas[nombre], tablas[nombre] = evaluar_esquema(datos, columnas, k=5)
+
+    seleccionado = min(metricas, key=lambda nombre: metricas[nombre]["suppressed_records"])
+    publicada = tablas[seleccionado]
+    reporte = {
+        "original_k": int(tamanos_originales.min()),
+        "original_unique_records": int(tamanos_originales.eq(1).sum()),
+        "schemes": metricas,
+        "selected_scheme": seleccionado,
+        "mean_charges_original": float(datos["charges"].mean()),
+        "mean_charges_published": float(publicada["charges"].mean()),
+        "smoker_rate_original": float(datos["smoker"].eq("yes").mean()),
+        "smoker_rate_published": float(publicada["smoker"].eq("yes").mean()),
+    }
+
+    salida = laboratorio / "submission"
+    salida.mkdir(exist_ok=True)
+    (salida / "privacy_report.json").write_text(
+        json.dumps(reporte, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    publicada.to_csv(salida / "insurance_published.csv", index=False, encoding="utf-8")
+    return reporte
