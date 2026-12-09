@@ -1,4 +1,15 @@
+from pathlib import Path
+
 import pandas as pd
+
+
+MONTH_NUMBERS = {
+    month: number
+    for number, month in enumerate(
+        ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"),
+        start=1,
+    )
+}
 
 
 def clean_campaign_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -43,4 +54,44 @@ def clean_campaign_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         ...
     """
 
-    raise NotImplementedError
+    activity_dir = Path(__file__).resolve().parents[1]
+    files = sorted((activity_dir / "data").glob("bank-marketing-campaing-*.csv.gz"))
+    data = pd.concat((pd.read_csv(path) for path in files), ignore_index=True)
+    data = data.sort_values("client_id", ignore_index=True)
+
+    client = data[
+        ["client_id", "age", "job", "marital", "education", "credit_default", "mortgage"]
+    ].copy()
+    client["job"] = client["job"].str.replace(".", "", regex=False).str.replace("-", "_", regex=False)
+    client["education"] = (
+        client["education"].replace("unknown", pd.NA).str.replace(".", "_", regex=False)
+    )
+    for column in ("credit_default", "mortgage"):
+        client[column] = client[column].eq("yes").fillna(False).astype(int)
+
+    campaign = data[
+        [
+            "client_id",
+            "number_contacts",
+            "contact_duration",
+            "previous_campaign_contacts",
+            "previous_outcome",
+            "campaign_outcome",
+        ]
+    ].copy()
+    campaign["previous_outcome"] = campaign["previous_outcome"].eq("success").fillna(False).astype(int)
+    campaign["campaign_outcome"] = campaign["campaign_outcome"].eq("yes").fillna(False).astype(int)
+    date_parts = {"year": 2022, "month": data["month"].map(MONTH_NUMBERS), "day": data["day"]}
+    campaign["last_contact_date"] = pd.to_datetime(date_parts).dt.strftime("%Y-%m-%d")
+
+    economics = data[["client_id", "cons_price_idx", "euribor_three_months"]].copy()
+    output_dir = activity_dir / "submission"
+    output_dir.mkdir(exist_ok=True)
+    for name, table in (
+        ("client", client),
+        ("campaign", campaign),
+        ("economics", economics),
+    ):
+        table.to_csv(output_dir / f"{name}.csv", index=False, encoding="utf-8")
+
+    return client, campaign, economics
