@@ -1,4 +1,18 @@
+from pathlib import Path
+
 import pandas as pd
+
+
+def resumir_grupos(grupos):
+    resumen = grupos.agg(
+        lines=("Profit", "size"),
+        sales=("Sales", "sum"),
+        profit=("Profit", "sum"),
+        loss_line_rate=("loss_line", "mean"),
+        lost_profit=("lost_profit", "sum"),
+    )
+    resumen["profit_margin"] = resumen["profit"] / resumen["sales"]
+    return resumen
 
 
 def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -50,4 +64,55 @@ def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         ...
     """
 
-    raise NotImplementedError
+    laboratorio = Path(__file__).resolve().parents[1]
+    datos = pd.read_csv(
+        laboratorio / "data" / "superstore_orders.csv.gz", sep=";", decimal=","
+    )
+    datos["loss_line"] = datos["Profit"].lt(0)
+    datos["lost_profit"] = (-datos["Profit"]).clip(lower=0)
+
+    ventas = datos["Sales"].sum()
+    utilidad = datos["Profit"].sum()
+    totales = {
+        "lines": len(datos),
+        "orders": datos["Order ID"].nunique(),
+        "sales": ventas,
+        "profit": utilidad,
+        "profit_margin": utilidad / ventas,
+        "loss_lines": datos["loss_line"].sum(),
+        "loss_line_rate": datos["loss_line"].mean(),
+        "lost_profit": datos["lost_profit"].sum(),
+    }
+    resumen = pd.DataFrame([totales])
+
+    datos["discount_band"] = pd.cut(
+        datos["Discount"],
+        bins=[float("-inf"), 0, 0.05, 0.10, float("inf")],
+        labels=["0%", "1%-5%", "6%-10%", "más de 10%"],
+    )
+    descuentos = resumir_grupos(datos.groupby("discount_band", observed=True))
+    descuentos = descuentos.reset_index()[
+        ["discount_band", "lines", "sales", "profit", "profit_margin",
+         "loss_line_rate", "lost_profit"]
+    ]
+
+    claves = ["Customer Segment", "Product Category"]
+    segmentos = resumir_grupos(datos.groupby(claves)).reset_index()
+    segmentos = (
+        segmentos.loc[segmentos["lines"].ge(100)]
+        .sort_values(["lost_profit", *claves], ascending=[False, True, True])
+        .head(5)
+        .reset_index(drop=True)
+    )
+    segmentos = segmentos[claves + ["lines", "sales", "profit", "profit_margin", "lost_profit"]]
+
+    salida = laboratorio / "submission"
+    salida.mkdir(exist_ok=True)
+    for nombre, tabla in (
+        ("profitability_summary.csv", resumen),
+        ("discount_summary.csv", descuentos),
+        ("priority_segments.csv", segmentos),
+    ):
+        tabla.to_csv(salida / nombre, index=False, encoding="utf-8")
+
+    return resumen, descuentos, segmentos

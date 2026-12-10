@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pandas as pd
 
 
@@ -58,4 +60,47 @@ def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame]:
         ...
     """
 
-    raise NotImplementedError
+    laboratorio = Path(__file__).resolve().parents[1]
+    hora = "scheduled_departure_hour"
+    aerolinea = "reporting_airline"
+    operados = "operated_flights"
+    demorados = "delayed_departure_15_flights"
+    esperados = "expected_delayed_flights"
+    razon = "observed_to_expected_ratio"
+
+    datos = pd.read_csv(
+        laboratorio / "data" / "flights_by_carrier_day_hour.csv.gz",
+        usecols=[aerolinea, hora, operados, demorados],
+    )
+    por_aerolinea_y_hora = datos.groupby([aerolinea, hora], as_index=False)[
+        [operados, demorados]
+    ].sum()
+
+    tasas_horarias = datos.groupby(hora)[[operados, demorados]].sum()
+    tasas_horarias["delay_rate"] = tasas_horarias[demorados] / tasas_horarias[operados]
+    por_aerolinea_y_hora[esperados] = (
+        por_aerolinea_y_hora[operados]
+        * por_aerolinea_y_hora[hora].map(tasas_horarias["delay_rate"])
+    )
+    tasas_horarias = tasas_horarias.reset_index()
+
+    ranking = por_aerolinea_y_hora.groupby(aerolinea, as_index=False)[
+        [operados, demorados, esperados]
+    ].sum()
+    ranking = ranking.loc[ranking[operados].ge(100_000)].copy()
+    ranking["delay_rate"] = ranking[demorados] / ranking[operados]
+    ranking[razon] = ranking[demorados] / ranking[esperados]
+    ranking = ranking.sort_values(["delay_rate", aerolinea], ascending=[False, True])
+    ranking["crude_rank"] = range(1, len(ranking) + 1)
+    ranking = ranking.sort_values([razon, aerolinea], ascending=[False, True])
+    ranking["adjusted_rank"] = range(1, len(ranking) + 1)
+    ranking = ranking[
+        [aerolinea, operados, demorados, "delay_rate", esperados, razon, "crude_rank",
+         "adjusted_rank"]
+    ].reset_index(drop=True)
+
+    salida = laboratorio / "submission"
+    salida.mkdir(exist_ok=True)
+    tasas_horarias.to_csv(salida / "hourly_delay_rates.csv", index=False)
+    ranking.to_csv(salida / "carrier_adjusted_delays.csv", index=False)
+    return tasas_horarias, ranking
