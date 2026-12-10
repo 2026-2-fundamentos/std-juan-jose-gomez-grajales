@@ -1,4 +1,39 @@
+from pathlib import Path
+
 import pandas as pd
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
+from matplotlib.ticker import PercentFormatter
+
+
+def guardar_mapa(retencion, ultimo_mes, salida):
+    matriz = retencion.pivot(
+        index="cohort_month", columns="period_index", values="retention_rate"
+    )
+    periodos = range(ultimo_mes.ordinal - matriz.index[0].ordinal + 1)
+    matriz = matriz.reindex(columns=periodos).fillna(0)
+    for cohorte in matriz.index:
+        meses_observables = ultimo_mes.ordinal - cohorte.ordinal
+        matriz.loc[cohorte, meses_observables + 1:] = float("nan")
+
+    figura = Figure(figsize=(9, 6), layout="constrained")
+    FigureCanvasAgg(figura)
+    eje = figura.subplots()
+    imagen = eje.imshow(matriz, cmap="Blues", vmin=0, vmax=1, aspect="auto")
+    eje.set_xticks(list(periodos))
+    eje.set_yticks(range(len(matriz.index)), matriz.index.astype(str))
+    eje.set(xlabel="Meses desde la primera compra", ylabel="Cohorte",
+            title="Retención mensual de clientes")
+    figura.colorbar(imagen, ax=eje, format=PercentFormatter(xmax=1), label="Retención")
+
+    for fila, valores in enumerate(matriz.to_numpy()):
+        for columna, valor in enumerate(valores):
+            if pd.notna(valor):
+                eje.text(
+                    columna, fila, f"{valor:.0%}", ha="center", va="center",
+                    color="white" if valor > 0.6 else "#17243a",
+                )
+    figura.savefig(salida, dpi=160)
 
 
 def build_cohort_analysis() -> pd.DataFrame:
@@ -44,4 +79,31 @@ def build_cohort_analysis() -> pd.DataFrame:
         ...
     """
 
-    raise NotImplementedError
+    laboratorio = Path(__file__).resolve().parents[1]
+    datos = pd.read_csv(
+        laboratorio / "data" / "sales.csv.gz",
+        usecols=["CustomerID", "OrderDate"],
+        parse_dates=["OrderDate"],
+    ).dropna(subset=["CustomerID", "OrderDate"])
+    mes_compra = datos["OrderDate"].dt.to_period("M")
+    datos["cohort_month"] = mes_compra.groupby(datos["CustomerID"]).transform("min")
+    cohorte = datos["cohort_month"]
+    datos["period_index"] = (
+        (mes_compra.dt.year - cohorte.dt.year) * 12 + mes_compra.dt.month - cohorte.dt.month
+    )
+
+    retencion = (
+        datos.groupby(["cohort_month", "period_index"])["CustomerID"]
+        .nunique()
+        .reset_index(name="active_customers")
+    )
+    tamanos = retencion.loc[retencion["period_index"].eq(0)].set_index("cohort_month")
+    retencion["cohort_size"] = retencion["cohort_month"].map(tamanos["active_customers"])
+    retencion["retention_rate"] = retencion["active_customers"] / retencion["cohort_size"]
+
+    salida = laboratorio / "submission"
+    salida.mkdir(exist_ok=True)
+    guardar_mapa(retencion, mes_compra.max(), salida / "cohort_retention_heatmap.png")
+    retencion["cohort_month"] = retencion["cohort_month"].astype(str)
+    retencion.to_csv(salida / "cohort_retention.csv", index=False)
+    return retencion

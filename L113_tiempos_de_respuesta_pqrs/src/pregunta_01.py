@@ -1,4 +1,12 @@
+from pathlib import Path
+
+import numpy as np
 import pandas as pd
+
+
+DIAS_SEMANA = [
+    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
+]
 
 
 def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -61,4 +69,54 @@ def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         ...
     """
 
-    raise NotImplementedError
+    laboratorio = Path(__file__).resolve().parents[1]
+    tablas = []
+    for canal in ("letter", "web"):
+        archivo = laboratorio / "data" / f"historical_requests_{canal}.csv.gz"
+        solicitudes = pd.read_csv(archivo).drop_duplicates()
+        tablas.append(solicitudes.assign(channel=canal))
+    datos = pd.concat(tablas, ignore_index=True)
+
+    entrada = pd.to_datetime(datos["in_date"], format="%Y-%m-%d")
+    respuesta = pd.to_datetime(datos["out_date"], format="%Y-%m-%d")
+    respondidas = respuesta.notna()
+    datos["year"] = entrada.dt.year
+    datos["answered"] = respondidas
+    datos["pending"] = ~respondidas
+    datos["calendar_days"] = (respuesta - entrada).dt.days
+    datos["business_days"] = np.nan
+
+    # busday_count incluye el extremo inicial y excluye el final.
+    dia = np.timedelta64(1, "D")
+    inicio = entrada[respondidas].to_numpy(dtype="datetime64[D]") + dia
+    fin = respuesta[respondidas].to_numpy(dtype="datetime64[D]") + dia
+    datos.loc[respondidas, "business_days"] = np.busday_count(inicio, fin)
+    datos["on_time"] = respondidas & datos["business_days"].le(15)
+
+    canales = datos.groupby("channel", as_index=False).agg(
+        requests=("answered", "size"),
+        answered=("answered", "sum"),
+        pending=("pending", "sum"),
+        median_business_days=("business_days", "median"),
+        on_time_rate=("on_time", "mean"),
+    )
+    anual = datos.groupby(["year", "channel"], as_index=False).agg(
+        requests=("answered", "size"),
+        pending=("pending", "sum"),
+        on_time_rate=("on_time", "mean"),
+    )
+    por_dia = datos.groupby("day_name").agg(
+        requests=("answered", "size"),
+        median_calendar_days=("calendar_days", "median"),
+        median_business_days=("business_days", "median"),
+    ).reindex(DIAS_SEMANA).reset_index()
+
+    salida = laboratorio / "submission"
+    salida.mkdir(exist_ok=True)
+    for nombre, tabla in (
+        ("channel_summary.csv", canales),
+        ("yearly_summary.csv", anual),
+        ("entry_day_summary.csv", por_dia),
+    ):
+        tabla.to_csv(salida / nombre, index=False)
+    return canales, anual, por_dia
